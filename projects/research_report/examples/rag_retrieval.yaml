@@ -1,0 +1,86 @@
+topic: Retrieval for knowledge-intensive question answering
+question: How do dense retrieval and retrieval-augmented generation compare as foundations for a document-QA system?
+criteria: [retriever, generator, training signal, compute cost]
+
+papers:
+  - id: transformer
+    source:
+      title: Attention Is All You Need
+      authors: [Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Lukasz Kaiser, Illia Polosukhin]
+      year: 2017
+      venue: null          # not listed on the arXiv page; check the proceedings before adding
+      url: https://arxiv.org/abs/1706.03762
+      arxiv_id: "1706.03762"
+      reported_results:
+        - "28.4 BLEU, WMT 2014 English-to-German (abstract)"
+        - "41.8 BLEU, WMT 2014 English-to-French, single model (abstract)"
+      verification:
+        status: verified
+        checked_on: 2026-11-29
+        checked_against: arXiv abstract page (title, authors, year, BLEU figures)
+    analysis:
+      method: Encoder-decoder built only from attention (no recurrence or convolution)
+      datasets: [WMT 2014 En-De, WMT 2014 En-Fr]
+      summary: Introduces the Transformer, the architecture that later retrievers and generators in this comparison build on.
+      limitations: [Self-attention cost grows quadratically with sequence length]
+      criteria:
+        retriever: n/a (not a retrieval paper)
+        generator: Transformer encoder-decoder
+        training signal: supervised translation pairs
+        compute cost: parallelisable training; quadratic attention
+      written_by: ai-reviewed-by-human
+
+  - id: dpr
+    source:
+      title: Dense Passage Retrieval for Open-Domain Question Answering
+      authors: [Vladimir Karpukhin, Barlas Oğuz, Sewon Min, Patrick Lewis, Ledell Wu, Sergey Edunov, Danqi Chen, Wen-tau Yih]
+      year: 2020
+      venue: null          # not listed on the arXiv page
+      url: https://arxiv.org/abs/2004.04906
+      arxiv_id: "2004.04906"
+      reported_results:
+        - "Outperforms a Lucene-BM25 system by 9%-19% absolute in top-20 passage retrieval accuracy (abstract)"
+      verification:
+        status: verified
+        checked_on: 2026-11-29
+        checked_against: arXiv abstract page (title, authors, year, top-20 claim)
+    analysis:
+      method: Dual-encoder dense retriever trained on question-passage pairs
+      datasets: [See paper tables — fill in after reading]
+      summary: Shows that learned dense embeddings can beat BM25 for passage retrieval in open-domain QA.
+      limitations: [Needs labelled question-passage pairs for training]
+      criteria:
+        retriever: dense dual encoder
+        generator: extractive reader
+        training signal: question-passage pairs with negatives
+        compute cost: index of passage embeddings; fast inner-product search
+      written_by: ai
+
+  - id: rag
+    source:
+      title: Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks
+      authors: [Patrick Lewis, "...11 more — copy from the paper"]
+      year: 2020
+      venue: NeurIPS 2020
+      url: https://arxiv.org/abs/2005.11401
+      arxiv_id: "2005.11401"
+      reported_results: []   # abstract gives no numbers; copy from Table 1 after reading
+      verification:
+        status: unverified
+        notes: Title, first author, year and venue checked on arXiv; full author list and results still to copy.
+    analysis:
+      method: Pre-trained seq2seq generator conditioned on passages from a dense retriever
+      datasets: [Open-domain QA benchmarks — fill in from the paper]
+      summary: Combines a retriever with a generator so answers are conditioned on retrieved passages; compares a per-sequence and a per-token formulation.
+      limitations: [Answer quality bounded by what the retriever returns]
+      criteria:
+        retriever: dense retriever
+        generator: seq2seq generator
+        training signal: end-to-end on (question, answer) pairs
+        compute cost: retrieval at every query
+      written_by: ai
+
+opportunities:
+  - Measure how a lexical + dense hybrid retriever changes recall@k on this project's own regression set.
+  - Add an abstention calibration study (threshold vs. false-abstain rate).
+opportunities_written_by: human

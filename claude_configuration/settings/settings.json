@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Read",
+      "Grep",
+      "Glob",
+      "WebSearch",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git branch)",
+      "Bash(git worktree list)",
+      "Bash(ls *)",
+      "Bash(pytest *)",
+      "Bash(python -m pytest *)",
+      "Bash(ruff check *)",
+      "Bash(ruff format *)",
+      "Bash(python evaluation/run_evaluation.py *)",
+      "mcp__aiml-tools__inspect_dataset",
+      "mcp__aiml-tools__analyse_model_metrics",
+      "mcp__aiml-tools__inspect_experiment",
+      "mcp__aiml-tools__validate_project_structure"
+    ],
+    "ask": [
+      "Bash(pip install *)",
+      "Bash(python -m pip install *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git checkout *)",
+      "Bash(git switch *)",
+      "Bash(git merge *)",
+      "Bash(git worktree add *)",
+      "Bash(sqlite3 *)",
+      "Bash(psql *)",
+      "Bash(docker build *)",
+      "Bash(docker run *)",
+      "WebFetch",
+      "mcp__aiml-tools__generate_project_report",
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git rebase *)",
+      "Bash(git tag *)",
+      "Bash(git revert *)",
+      "Bash(curl *)",
+      "Bash(scp *)",
+      "Bash(docker push *)",
+      "Bash(gcloud *)",
+      "Bash(aws *)",
+      "Bash(az *)",
+      "Bash(kubectl *)",
+      "Bash(gh *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/secrets/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Bash(rm -rf *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(git filter-branch *)",
+      "Bash(sudo *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/hooks/security/pre_edit_guard.py\"",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git commit *)",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/hooks/security/pre_commit_guard.py\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/hooks/formatting/post_edit_quality.py\"",
+            "timeout": 320
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/hooks/testing/session_summary.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

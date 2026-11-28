@@ -1,0 +1,185 @@
+"""Tests for the Claude Code hook scripts. Each hook is run as a subprocess with a JSON
+event on stdin, against a throwaway git repository — exactly how Claude Code calls it."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HOOKS = Path(__file__).resolve().parents[2] / "hooks"
+PRE_EDIT = HOOKS / "security" / "pre_edit_guard.py"
+POST_EDIT = HOOKS / "formatting" / "post_edit_quality.py"
+PRE_COMMIT = HOOKS / "security" / "pre_commit_guard.py"
+STOP = HOOKS / "testing" / "session_summary.py"
+
+FAKE_AWS_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"  # split so this file never trips the guard
+
+
+def run_hook(script: Path, event: dict, repo: Path) -> subprocess.CompletedProcess[str]:
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(repo)}
+    return subprocess.run(
+        [sys.executable, str(script)],
+        input=json.dumps(event),
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+    )
+
+
+def git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+
+@pytest.fixture()
+def repo(tmp_path: Path) -> Path:
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.email", "t@example.com")
+    git(tmp_path, "config", "user.name", "Test")
+    (tmp_path / "app.py").write_text("x = 1\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "init")
+    return tmp_path
+
+
+def edit_event(path: Path, session: str = "s1") -> dict:
+    return {"session_id": session, "tool_name": "Edit", "tool_input": {"file_path": str(path)}}
+
+
+# ---------- Workflow A: pre-edit guard ----------
+
+
+def test_pre_edit_blocks_outside_project(repo, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("other") / "x.py"
+    result = run_hook(PRE_EDIT, edit_event(outside), repo)
+    assert result.returncode == 2
+    assert "outside the project" in result.stderr
+
+
+def test_pre_edit_blocks_env_file(repo):
+    result = run_hook(PRE_EDIT, edit_event(repo / ".env"), repo)
+    assert result.returncode == 2
+    assert "protected" in result.stderr
+
+
+def test_pre_edit_asks_before_overwriting_unrelated_changes(repo):
+    (repo / "app.py").write_text("x = 2  # human work in progress\n")
+    result = run_hook(PRE_EDIT, edit_event(repo / "app.py"), repo)
+    assert result.returncode == 0
+    decision = json.loads(result.stdout)["hookSpecificOutput"]
+    assert decision["permissionDecision"] == "ask"
+
+
+def test_pre_edit_allows_clean_file(repo):
+    result = run_hook(PRE_EDIT, edit_event(repo / "app.py"), repo)
+    assert result.returncode == 0
+    assert result.stdout.strip() == ""
+
+
+# ---------- Workflow B: post-edit quality ----------
+
+
+@pytest.mark.skipif(shutil.which("ruff") is None, reason="ruff not installed")
+def test_post_edit_reports_lint_failure(repo):
+    bad = repo / "bad.py"
+    bad.write_text("import os\n\nx = 1\n")
+    result = run_hook(POST_EDIT, edit_event(bad), repo)
+    assert result.returncode == 2
+    assert "ruff check failed" in result.stderr
+
+
+def test_post_edit_runs_related_tests(repo):
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_calc.py").write_text(
+        "from calc import add\n\n\ndef test_add():\n    assert add(2, 2) == 4\n"
+    )
+    (repo / "conftest.py").write_text("")
+    result = run_hook(POST_EDIT, edit_event(repo / "calc.py"), repo)
+    assert result.returncode == 2
+    assert "pytest failed" in result.stderr
+
+
+def test_post_edit_passes_and_records_state(repo):
+    good = repo / "good.py"
+    good.write_text("x = 1\n")
+    result = run_hook(POST_EDIT, edit_event(good, "s2"), repo)
+    assert result.returncode == 0, result.stderr
+    state = json.loads((repo / ".hook_state" / "s2.json").read_text())
+    assert state["edited_files"] == ["good.py"]
+
+
+def test_session_edits_are_not_treated_as_unrelated(repo):
+    (repo / "app.py").write_text("x = 3\n")
+    run_hook(POST_EDIT, edit_event(repo / "app.py", "s3"), repo)
+    result = run_hook(PRE_EDIT, edit_event(repo / "app.py", "s3"), repo)
+    assert '"ask"' not in result.stdout
+
+
+# ---------- Workflow C: pre-commit guard ----------
+
+
+def commit_event(command: str = "git commit -m 'msg'") -> dict:
+    return {"session_id": "s1", "tool_name": "Bash", "tool_input": {"command": command}}
+
+
+def test_pre_commit_blocks_secret(repo):
+    (repo / "config.py").write_text(f'AWS_KEY = "{FAKE_AWS_KEY}"\n')
+    git(repo, "add", "config.py")
+    result = run_hook(PRE_COMMIT, commit_event(), repo)
+    assert result.returncode == 2
+    assert "AWS access key" in result.stderr
+
+
+def test_pre_commit_blocks_env_file(repo):
+    (repo / ".env").write_text("DEBUG=1\n")
+    git(repo, "add", "-f", ".env")
+    result = run_hook(PRE_COMMIT, commit_event(), repo)
+    assert result.returncode == 2
+    assert "Secret-like file" in result.stderr
+
+
+def test_pre_commit_blocks_large_file(repo):
+    (repo / "big.bin").write_bytes(b"0" * (6 * 1024 * 1024))
+    git(repo, "add", "big.bin")
+    result = run_hook(PRE_COMMIT, commit_event(), repo)
+    assert result.returncode == 2
+    assert "Large file" in result.stderr
+
+
+def test_pre_commit_allows_clean_change(repo):
+    (repo / "app.py").write_text("x = 42\n")
+    git(repo, "add", "app.py")
+    result = run_hook(PRE_COMMIT, commit_event(), repo)
+    assert result.returncode == 0
+    assert "passed" in json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_pre_commit_checks_unstaged_with_dash_a(repo):
+    (repo / "app.py").write_text(f'TOKEN = "{FAKE_AWS_KEY}"\n')
+    result = run_hook(PRE_COMMIT, commit_event("git commit -am 'msg'"), repo)
+    assert result.returncode == 2
+
+
+# ---------- Workflow D: session summary ----------
+
+
+def test_stop_writes_session_log(repo):
+    run_hook(POST_EDIT, edit_event(repo / "app.py", "s4"), repo)
+    result = run_hook(STOP, {"session_id": "s4", "stop_hook_active": False}, repo)
+    assert result.returncode == 0
+    assert "1 file(s) modified" in json.loads(result.stdout)["systemMessage"]
+    record = json.loads((repo / "logs" / "session_log.jsonl").read_text().splitlines()[-1])
+    assert record["files_modified"] == ["app.py"]
+
+
+def test_stop_does_nothing_when_already_active(repo):
+    result = run_hook(STOP, {"session_id": "s4", "stop_hook_active": True}, repo)
+    assert result.returncode == 0
+    assert result.stdout == ""

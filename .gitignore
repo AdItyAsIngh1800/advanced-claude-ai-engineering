@@ -1,0 +1,33 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Claude Code: machine-specific / generated
+.claude/
+.hook_state/
+logs/
+
+# Secrets — never commit
+.env
+.env.*
+*.pem
+*.key
+credentials.json
+
+# Generated outputs (regenerate with the commands in README)
+outputs/
+reports/
+mlruns/
+mlartifacts/
+evaluation/benchmarks/*.xml
+evaluation/benchmarks/*_latest.json
+evaluation/benchmarks/latest_report.*
+
+# Data: only the small synthetic sample is tracked
+data/*
+!data/samples/
+.DS_Store

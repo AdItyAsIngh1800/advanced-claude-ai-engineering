@@ -1,0 +1,30 @@
+{
+  "_comment": "Previous accepted performance. A change must not drop any metric by more than `tolerance`. Update only when an improvement is verified, and record why in `history`.",
+  "classification": {
+    "experiment": "breast-cancer-classification",
+    "selected_model": "logreg-C0.1",
+    "tolerance": 0.01,
+    "metrics": {
+      "cv_f1_mean": 0.9861,
+      "test_f1": 0.9793,
+      "test_roc_auc": 0.9957
+    },
+    "must_beat_baseline": "dummy-majority"
+  },
+  "rag": {
+    "tolerance": 0.0,
+    "metrics": {
+      "retrieval_recall_at_k": 1.0,
+      "mrr": 0.9615,
+      "answer_keyword_accuracy": 0.9167,
+      "abstention_accuracy": 0.9412,
+      "faithfulness": 1.0
+    },
+    "known_failures": {
+      "metric-precision": "'calculated' is not in the corpus vocabulary, so lexical coverage falls below the abstention threshold. Expected fix: dense embeddings (SentenceTransformerEmbedder)."
+    }
+  },
+  "history": [
+    {"date": "2026-11-29", "change": "Initial baselines (TF-IDF + BM25 hybrid, extractive generator, light stemming)."}
+  ]
+}

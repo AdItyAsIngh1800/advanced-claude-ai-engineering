@@ -1,0 +1,70 @@
+# RAG regression test set. Each case states what a correct system must do.
+# expected_source: file that must appear in the top-k retrieved chunks
+# must_contain:    keywords (case-insensitive) the answer must include
+# should_abstain:  true for questions the corpus cannot answer
+- id: leak-prevent
+  question: How do I prevent data leakage?
+  expected_source: data_leakage.md
+  expected_section: Prevention
+  must_contain: [split]
+- id: leak-signs
+  question: What are warning signs of data leakage?
+  expected_source: data_leakage.md
+  expected_section: Warning signs
+  must_contain: [validation]
+- id: cv-kfold
+  question: How does k-fold cross-validation work?
+  expected_source: cross_validation.md
+  must_contain: [fold]
+- id: cv-group
+  question: When should I use group k-fold?
+  expected_source: cross_validation.md
+  must_contain: [group]
+- id: cv-timeseries
+  question: Why is shuffled k-fold wrong for time series data?
+  expected_source: cross_validation.md
+  expected_section: Time series
+  must_contain: [future]
+- id: metric-f1
+  question: What is the F1-score?
+  expected_source: classification_metrics.md
+  must_contain: [harmonic]
+- id: metric-precision
+  question: How is precision calculated?
+  expected_source: classification_metrics.md
+  must_contain: [false positives]
+- id: metric-prauc
+  question: Which metric is more informative than ROC-AUC when positives are rare?
+  expected_source: classification_metrics.md
+  must_contain: [precision-recall]
+- id: rag-chunking
+  question: What is the trade-off in choosing chunk size?
+  expected_source: retrieval_augmented_generation.md
+  must_contain: [context]
+- id: rag-hybrid
+  question: Why combine BM25 with dense embeddings in hybrid retrieval?
+  expected_source: retrieval_augmented_generation.md
+- id: rag-eval
+  question: How should a RAG system be evaluated?
+  expected_source: retrieval_augmented_generation.md
+  must_contain: [recall]
+- id: bm25-k1
+  question: What does the k1 parameter control in BM25?
+  expected_source: bm25.md
+  must_contain: [saturat]
+- id: bm25-b
+  question: What does the b parameter do in BM25 length normalisation?
+  expected_source: bm25.md
+  must_contain: ["0.75"]
+- id: oos-capital
+  question: What is the capital of France?
+  should_abstain: true
+- id: oos-bread
+  question: How do I bake sourdough bread?
+  should_abstain: true
+- id: oos-football
+  question: Who won the 2022 football world cup?
+  should_abstain: true
+- id: oos-gpu
+  question: How much VRAM does an NVIDIA H100 have?
+  should_abstain: true

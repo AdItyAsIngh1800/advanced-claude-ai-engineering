@@ -1,0 +1,89 @@
+"""Structural tests for the Claude Code configuration: skills, agents and settings."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+SKILLS = sorted(ROOT.glob("skills/*/*/SKILL.md"))
+AGENTS = sorted(ROOT.glob("agents/*/*.md"))
+REQUIRED_SECTIONS = [
+    "## Purpose",
+    "## When to activate",
+    "## Required inputs",
+    "## Procedure",
+    "## Expected output",
+    "## Validation checklist",
+    "## Known limitations",
+    "## Example",
+]
+HIERARCHY = {
+    "principal-ai-architect",
+    "research-scientist",
+    "data-engineering-specialist",
+    "ml-dl-engineer",
+    "mlops-engineer",
+    "qa-testing-engineer",
+    "security-reviewer",
+    "independent-code-reviewer",
+}
+READ_ONLY_AGENTS = {
+    "principal-ai-architect",
+    "research-scientist",
+    "security-reviewer",
+    "independent-code-reviewer",
+}
+
+
+def frontmatter(path: Path) -> dict:
+    match = re.match(r"^---\n(.*?)\n---\n", path.read_text(), flags=re.S)
+    assert match, f"{path} has no YAML frontmatter"
+    return yaml.safe_load(match.group(1))
+
+
+def test_twenty_skills_exist():
+    assert len(SKILLS) == 20
+
+
+@pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
+def test_skill_is_well_formed(path):
+    meta = frontmatter(path)
+    assert meta["name"] == path.parent.name
+    assert 30 < len(meta["description"]) <= 1024
+    text = path.read_text()
+    for section in REQUIRED_SECTIONS:
+        assert section in text, f"{path.parent.name} missing {section}"
+    assert "- [ ]" in text, "validation checklist needs checkbox items"
+
+
+def test_agent_hierarchy_is_complete():
+    assert {frontmatter(p)["name"] for p in AGENTS} == HIERARCHY
+
+
+@pytest.mark.parametrize("path", AGENTS, ids=lambda p: p.stem)
+def test_agent_tools_follow_least_privilege(path):
+    meta = frontmatter(path)
+    tools = {t.strip() for t in meta["tools"].split(",")}
+    if meta["name"] in READ_ONLY_AGENTS:
+        assert not tools & {"Edit", "Write"}, f"{meta['name']} must be read-only"
+    assert meta["model"] in {"opus", "sonnet", "haiku", "inherit"}
+
+
+def test_settings_risk_tiers_and_hooks():
+    settings = json.loads((ROOT / "claude_configuration/settings/settings.json").read_text())
+    perms = settings["permissions"]
+    assert "Bash(rm -rf *)" in perms["deny"] and "Read(./.env)" in perms["deny"]
+    assert "Bash(git push *)" in perms["ask"] and "Bash(rm *)" in perms["ask"]
+    assert not set(perms["allow"]) & (set(perms["ask"]) | set(perms["deny"]))
+    hooks = settings["hooks"]
+    assert {"PreToolUse", "PostToolUse", "Stop"} <= hooks.keys()
+    for event in hooks.values():
+        for group in event:
+            for hook in group["hooks"]:
+                script = re.search(r"hooks/[\w/]+\.py", hook["command"]).group(0)
+                assert (ROOT / script).is_file(), script
