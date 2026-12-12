@@ -52,6 +52,18 @@ def _mlflow():
 
 @dataclass
 class Run:
+    """In-memory record of one run, persisted when the `start_run` block exits successfully.
+
+    Attributes:
+        experiment: Experiment the run belongs to.
+        run_name: Name of the run.
+        tags: Tags stored with the run.
+        params: Logged parameters.
+        metrics: Logged metric values.
+        artifacts: Paths of logged artifacts.
+        run_id: Random 12-character hex identifier.
+    """
+
     experiment: str
     run_name: str
     tags: dict[str, str] = field(default_factory=dict)
@@ -61,13 +73,31 @@ class Run:
     run_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
 
     def log_params(self, params: dict[str, Any]) -> None:
+        """Merge parameters into the run; later values overwrite earlier ones.
+
+        Args:
+            params: Parameter names and values.
+        """
         self.params.update(params)
 
     def log_metrics(self, metrics: dict[str, float]) -> None:
+        """Record metrics, casting each value to float.
+
+        Args:
+            metrics: Metric names and values.
+        """
         for key, value in metrics.items():
             self.metrics[key] = float(value)
 
     def log_artifact(self, path: str | Path) -> None:
+        """Record an artifact path.
+
+        The file is not read here. On successful exit it is uploaded only if MLflow
+        is in use and the path exists.
+
+        Args:
+            path: Location of the artifact.
+        """
         self.artifacts.append(str(path))
 
 
