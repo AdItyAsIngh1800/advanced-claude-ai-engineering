@@ -3,7 +3,8 @@
 Level 2 AI/ML engineering environment. Public and synthetic data only — never internal or confidential material.
 
 ## Layout
-- `agents/` source of truth for the 8 subagents → installed to `.claude/agents/`
+- `agents/` source of truth for the 8 hierarchy subagents + `utility/quick-fixer` (haiku, small mechanical edits, on request only) → installed to `.claude/agents/`
+- `commands/` slash commands → installed to `.claude/commands/` (`/team <task>` runs the agent hierarchy below)
 - `skills/` 20 skills by category → installed to `.claude/skills/`
 - `claude_configuration/` settings (permissions + hooks), permission model, instruction templates
 - `hooks/` hook scripts (run from here; settings reference `$CLAUDE_PROJECT_DIR/hooks/...`)
@@ -11,7 +12,7 @@ Level 2 AI/ML engineering environment. Public and synthetic data only — never 
 - `evaluation/` tracking, experiments, regression baselines, test cases, evaluation runner
 - `projects/rag_application/`, `projects/ai_agent/`, `projects/research_report/`
 - `documentation/` architecture, security, setup, workflows, capstone plan
-- After editing `agents/`, `skills/` or `claude_configuration/`, run `bash scripts/install_claude_config.sh`.
+- After editing `agents/`, `skills/`, `commands/` or `claude_configuration/`, run `bash scripts/install_claude_config.sh`.
 
 ## Commands
 - Setup: `python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev,mcp,api,tracking]"`

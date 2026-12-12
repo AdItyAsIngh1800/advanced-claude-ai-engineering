@@ -27,7 +27,8 @@ claude mcp list                          # aiml-tools should show as connected
 | Check | How | Expected |
 |---|---|---|
 | Settings + hooks loaded | `/status`, `/hooks` | Project settings listed; PreToolUse, PostToolUse, Stop hooks |
-| Agents | `/agents` | 8 project agents |
+| Agents | `/agents` | 9 project agents (8 hierarchy + quick-fixer) |
+| Commands | type `/team` | `/team` listed as a project command |
 | Skills | type `/` | the 20 skill names |
 | MCP | `/mcp`, then "use inspect_dataset on data/samples/synthetic_customers.csv" | 200 rows, 6 columns |
 | Hook A | ask Claude to edit `.env` | blocked by pre_edit_guard |

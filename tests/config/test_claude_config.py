@@ -12,6 +12,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 SKILLS = sorted(ROOT.glob("skills/*/*/SKILL.md"))
 AGENTS = sorted(ROOT.glob("agents/*/*.md"))
+COMMANDS = sorted(ROOT.glob("commands/*.md"))
 REQUIRED_SECTIONS = [
     "## Purpose",
     "## When to activate",
@@ -32,6 +33,7 @@ HIERARCHY = {
     "security-reviewer",
     "independent-code-reviewer",
 }
+UTILITY_AGENTS = {"quick-fixer"}
 READ_ONLY_AGENTS = {
     "principal-ai-architect",
     "research-scientist",
@@ -62,7 +64,22 @@ def test_skill_is_well_formed(path):
 
 
 def test_agent_hierarchy_is_complete():
-    assert {frontmatter(p)["name"] for p in AGENTS} == HIERARCHY
+    assert {frontmatter(p)["name"] for p in AGENTS} == HIERARCHY | UTILITY_AGENTS
+
+
+def test_quick_fixer_cannot_run_commands_or_create_files():
+    meta = frontmatter(ROOT / "agents/utility/quick-fixer.md")
+    tools = {t.strip() for t in meta["tools"].split(",")}
+    assert not tools & {"Bash", "Write"} and meta["model"] == "haiku"
+
+
+def test_team_command_drives_the_hierarchy():
+    assert COMMANDS, "no slash commands found"
+    for path in COMMANDS:
+        assert frontmatter(path)["description"]
+    team = (ROOT / "commands/team.md").read_text()
+    for agent in ("principal-ai-architect", "independent-code-reviewer", "qa-testing-engineer"):
+        assert agent in team
 
 
 @pytest.mark.parametrize("path", AGENTS, ids=lambda p: p.stem)
