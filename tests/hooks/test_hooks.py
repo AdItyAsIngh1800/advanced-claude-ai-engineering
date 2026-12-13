@@ -19,6 +19,7 @@ POST_EDIT = HOOKS / "formatting" / "post_edit_quality.py"
 PRE_COMMIT = HOOKS / "security" / "pre_commit_guard.py"
 STOP = HOOKS / "testing" / "session_summary.py"
 PRE_BASH = HOOKS / "security" / "pre_bash_write_guard.py"
+PRE_GIT = HOOKS / "security" / "pre_git_guard.py"
 
 FAKE_AWS_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"  # split so this file never trips the guard
 
@@ -206,7 +207,7 @@ def bash_event(command: str, repo: Path) -> dict:
         "echo x >> .env.local",
         "printf key | tee id_rsa",
         "sed -i '' 's/a/b/' .git/config",
-        "cp app.py ../outside.py",
+        "cp app.py /opt/outside.py",  # not ../: on Linux CI the project's parent is in /tmp
         "mv app.py ~/stolen.py",
         "echo hi > /etc/hosts",
         "python3 -c \"open('.env', 'w').write('x')\"",
@@ -249,4 +250,59 @@ def test_bash_guard_protects_a_project_that_lives_under_tmp():
 )
 def test_bash_guard_allows_ordinary_commands(repo, command):
     result = run_hook(PRE_BASH, bash_event(command, repo), repo)
+    assert result.returncode == 0, result.stderr
+
+
+# ---------- Workflow F: PR-only git guard ----------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git commit -m 'x'",
+        "git add . && git commit -am 'x'",
+        "git -C . commit -m 'x'",
+        "git push",
+        "git push origin main",
+        "git push -u origin HEAD",
+    ],
+)
+def test_git_guard_blocks_commit_and_push_on_main(repo, command):
+    git(repo, "branch", "-M", "main")
+    result = run_hook(PRE_GIT, bash_event(command, repo), repo)
+    assert result.returncode == 2, command
+    assert "pull requests" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push origin feat/x:main",
+        "git push origin refs/heads/main",
+        "git push --force origin feat/x",
+        "git push -f",
+        "git push --force-with-lease origin feat/x",
+        "git push origin +feat/x",
+    ],
+)
+def test_git_guard_blocks_pushes_to_main_and_force_pushes_from_a_branch(repo, command):
+    git(repo, "switch", "-qc", "feat/x")
+    result = run_hook(PRE_GIT, bash_event(command, repo), repo)
+    assert result.returncode == 2, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git commit -m 'work on main later'",
+        "git push -u origin feat/x",
+        "git push",
+        "git status && git log --oneline -3",
+        "git diff main...HEAD",
+        "echo main",
+    ],
+)
+def test_git_guard_allows_topic_branch_work(repo, command):
+    git(repo, "switch", "-qc", "feat/x")
+    result = run_hook(PRE_GIT, bash_event(command, repo), repo)
     assert result.returncode == 0, result.stderr

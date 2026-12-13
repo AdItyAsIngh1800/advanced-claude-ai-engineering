@@ -77,8 +77,19 @@ def test_commit_command_runs_on_sonnet_with_git_only_tools():
     meta = frontmatter(ROOT / "commands/commit.md")
     assert meta["model"] == "sonnet"
     tools = [t.strip() for t in meta["allowed-tools"].split(", ")]
-    assert tools and all(t.startswith("Bash(git ") for t in tools)
-    assert not any("push" in t for t in tools)
+    assert tools and all(t.startswith(("Bash(git ", "Bash(gh pr list ")) for t in tools)
+    assert not any("push" in t or "merge" in t for t in tools)
+
+
+def test_pr_command_pushes_only_the_topic_branch_and_never_merges():
+    meta = frontmatter(ROOT / "commands/pr.md")
+    assert meta["model"] == "sonnet"
+    tools = [t.strip() for t in meta["allowed-tools"].split(", ")]
+    pushes = [t for t in tools if "push" in t]
+    assert pushes == ["Bash(git push -u origin *)"]
+    assert not any(w in t for t in tools for w in ("merge", "--force", "review", "close"))
+    body = (ROOT / "commands/pr.md").read_text()
+    assert "claude-projects-attribution" in body and "Generated with [Claude Code]" in body
 
 
 def test_team_command_drives_the_hierarchy():
@@ -133,3 +144,5 @@ def test_hooks_use_project_venv_and_guard_bash_writes():
     ]
     guard = [h for h in bash_hooks if "pre_bash_write_guard.py" in h["command"]]
     assert guard and "if" not in guard[0], "Bash write guard must run on every Bash command"
+    git_guard = [h for h in bash_hooks if "pre_git_guard.py" in h["command"]]
+    assert git_guard and "if" not in git_guard[0], "PR-only git guard must run on every command"
