@@ -73,6 +73,14 @@ def test_quick_fixer_cannot_run_commands_or_create_files():
     assert not tools & {"Bash", "Write"} and meta["model"] == "haiku"
 
 
+def test_commit_command_runs_on_sonnet_with_git_only_tools():
+    meta = frontmatter(ROOT / "commands/commit.md")
+    assert meta["model"] == "sonnet"
+    tools = [t.strip() for t in meta["allowed-tools"].split(", ")]
+    assert tools and all(t.startswith("Bash(git ") for t in tools)
+    assert not any("push" in t for t in tools)
+
+
 def test_team_command_drives_the_hierarchy():
     assert COMMANDS, "no slash commands found"
     for path in COMMANDS:
