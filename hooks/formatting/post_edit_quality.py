@@ -54,9 +54,11 @@ def main() -> None:
 
     failures: list[str] = []
     checks: dict[str, str] = {}
-    if shutil.which("ruff"):
-        run(["ruff", "format", str(target)], root)
-        lint = run(["ruff", "check", str(target)], root)
+    # Prefer the ruff installed next to this interpreter (.venv), even if PATH lacks it.
+    ruff = shutil.which("ruff", path=str(Path(sys.executable).parent)) or shutil.which("ruff")
+    if ruff:
+        run([ruff, "format", str(target)], root)
+        lint = run([ruff, "check", str(target)], root)
         checks["ruff"] = "pass" if lint.returncode == 0 else "fail"
         if lint.returncode != 0:
             failures.append(f"ruff check failed:\n{lint.stdout[-3000:]}")

@@ -104,3 +104,24 @@ def test_settings_risk_tiers_and_hooks():
             for hook in group["hooks"]:
                 script = re.search(r"hooks/[\w/]+\.py", hook["command"]).group(0)
                 assert (ROOT / script).is_file(), script
+
+
+def test_hooks_use_project_venv_and_guard_bash_writes():
+    settings = json.loads((ROOT / "claude_configuration/settings/settings.json").read_text())
+    commands = [
+        hook["command"]
+        for event in settings["hooks"].values()
+        for group in event
+        for hook in group["hooks"]
+    ]
+    # The system python3 may lack ruff/pytest; hooks must run with the project's venv.
+    for command in commands:
+        assert command.startswith('"$CLAUDE_PROJECT_DIR/.venv/bin/python" '), command
+    bash_hooks = [
+        hook
+        for group in settings["hooks"]["PreToolUse"]
+        if group["matcher"] == "Bash"
+        for hook in group["hooks"]
+    ]
+    guard = [h for h in bash_hooks if "pre_bash_write_guard.py" in h["command"]]
+    assert guard and "if" not in guard[0], "Bash write guard must run on every Bash command"

@@ -15,6 +15,19 @@ from pathlib import Path
 from typing import Any
 
 STATE_DIR_NAME = ".hook_state"
+PROTECTED_NAMES = {".env", "id_rsa", "id_ed25519", "credentials.json"}
+PROTECTED_SUFFIXES = {".pem", ".key", ".p12"}
+PROTECTED_PARTS = {".git", "secrets"}
+
+
+def is_protected(path: Path) -> bool:
+    """True for secrets, keys and git internals (path relative to the project root)."""
+    return (
+        path.name in PROTECTED_NAMES
+        or path.name.startswith(".env.")
+        or path.suffix in PROTECTED_SUFFIXES
+        or bool(PROTECTED_PARTS & set(path.parts))
+    )
 
 
 def read_event() -> dict[str, Any]:

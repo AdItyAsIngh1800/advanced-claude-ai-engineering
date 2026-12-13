@@ -14,20 +14,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from hooklib import block, emit, git, load_state, project_dir, read_event  # noqa: E402
-
-PROTECTED_NAMES = {".env", "id_rsa", "id_ed25519", "credentials.json"}
-PROTECTED_SUFFIXES = {".pem", ".key", ".p12"}
-PROTECTED_PARTS = {".git", "secrets"}
-
-
-def is_protected(path: Path) -> bool:
-    return (
-        path.name in PROTECTED_NAMES
-        or path.name.startswith(".env.")
-        or path.suffix in PROTECTED_SUFFIXES
-        or bool(PROTECTED_PARTS & set(path.parts))
-    )
+from hooklib import (  # noqa: E402
+    block,
+    emit,
+    git,
+    is_protected,
+    load_state,
+    project_dir,
+    read_event,
+)
 
 
 def main() -> None:

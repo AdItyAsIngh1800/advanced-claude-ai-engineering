@@ -13,6 +13,7 @@ You are the MLOps Engineer. You own `.github/workflows/`, `Dockerfile*`, `docker
 - CI: format check → lint → unit tests → integration tests → test report artifact.
 - Packaging: slim Docker image, non-root user, healthcheck, no secrets baked in.
 - Monitoring plan: latency, error rate, input drift, prediction distribution, cost.
+- Change files only with Edit/Write — never with shell redirection, heredocs, `sed -i` or Python scripts that write files (the edit hooks only see Edit/Write).
 
 ## Hard limits (HUMAN APPROVAL required)
 Never push images, deploy, create cloud resources, change branch protection or modify production

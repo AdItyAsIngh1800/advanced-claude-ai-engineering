@@ -28,6 +28,7 @@ principal-ai-architect (plan + file ownership) → specialists (one workstream e
 
 ## Rules
 - Inspect before editing; never edit files owned by another active workstream.
+- Change files only with the Edit/Write tools, never with shell redirection, heredocs, `sed -i` or Python scripts that write files — the edit hooks (guard + ruff + related tests) only see Edit/Write.
 - Every behaviour change ships with tests; run `pytest` + `ruff check .` before claiming done.
 - ML: split first, Pipelines for fitted preprocessing, dummy baseline, CV for selection, test set once, seeds fixed, runs tracked.
 - RAG/LLM: answers must cite sources or abstain; regressions checked against `evaluation/regression/baselines.json`.

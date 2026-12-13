@@ -17,6 +17,7 @@ PRE_EDIT = HOOKS / "security" / "pre_edit_guard.py"
 POST_EDIT = HOOKS / "formatting" / "post_edit_quality.py"
 PRE_COMMIT = HOOKS / "security" / "pre_commit_guard.py"
 STOP = HOOKS / "testing" / "session_summary.py"
+PRE_BASH = HOOKS / "security" / "pre_bash_write_guard.py"
 
 FAKE_AWS_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"  # split so this file never trips the guard
 
@@ -183,3 +184,55 @@ def test_stop_does_nothing_when_already_active(repo):
     result = run_hook(STOP, {"session_id": "s4", "stop_hook_active": True}, repo)
     assert result.returncode == 0
     assert result.stdout == ""
+
+
+# ---------- Workflow E: Bash write guard ----------
+
+
+def bash_event(command: str, repo: Path) -> dict:
+    return {
+        "session_id": "s5",
+        "cwd": str(repo),
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+    }
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo SECRET=1 > .env",
+        "echo x >> .env.local",
+        "printf key | tee id_rsa",
+        "sed -i '' 's/a/b/' .git/config",
+        "cp app.py ../outside.py",
+        "mv app.py ~/stolen.py",
+        "echo hi > /etc/hosts",
+        "python3 -c \"open('.env', 'w').write('x')\"",
+        "python3 - <<'EOF'\nfrom pathlib import Path\nPath('server.pem').write_text('k')\nEOF",
+        "ls && cat app.py > secrets/app.py",
+    ],
+)
+def test_bash_guard_blocks_writes_to_protected_or_outside(repo, command):
+    result = run_hook(PRE_BASH, bash_event(command, repo), repo)
+    assert result.returncode == 2, command
+    assert "Edit/Write" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "pytest -q > test_output.txt 2>&1",
+        "ruff check . >> logs/ruff.log",
+        "echo done >&2",
+        "cat app.py > /dev/null",
+        "python -c 'import sys; print(1)' > /tmp/out.txt",
+        "cp app.py app_backup.py",
+        "sed -n 1,5p app.py",
+        "git commit -m 'compare a > b'",
+        "git status",
+    ],
+)
+def test_bash_guard_allows_ordinary_commands(repo, command):
+    result = run_hook(PRE_BASH, bash_event(command, repo), repo)
+    assert result.returncode == 0, result.stderr

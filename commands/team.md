@@ -12,7 +12,7 @@ You (the main agent) only coordinate. You do not plan, edit code or review it yo
 1. **Plan.** Invoke `principal-ai-architect` with the task and any relevant context from this conversation. Wait for its work plan table.
 2. **Check the plan.** If it lists open questions for the human, or any row is marked HUMAN APPROVAL, ask me before continuing. Otherwise proceed.
 3. **Build.** For each workstream row, in dependency order, invoke the agent named in its `Agent` column. Pass it the full work plan verbatim, its own row, and the original task. Tell it:
-   - edit only the files its row owns;
+   - edit only the files its row owns, and only with the Edit/Write tools (no shell writes);
    - run `ruff check .` and `pytest` and report the real output;
    - if the plan is wrong, incomplete or conflicts with the code, stop and reply `NEEDS REPLAN: <reason>` instead of improvising.
    Rows touching auth, secrets, external services, MCP servers or deployment also go to `security-reviewer`.

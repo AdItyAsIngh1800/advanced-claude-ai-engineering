@@ -74,7 +74,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/hooks/security/pre_edit_guard.py\"",
+            "command": "\"$CLAUDE_PROJECT_DIR/.venv/bin/python\" \"$CLAUDE_PROJECT_DIR/hooks/security/pre_edit_guard.py\"",
             "timeout": 30
           }
         ]
@@ -84,8 +84,13 @@
         "hooks": [
           {
             "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.venv/bin/python\" \"$CLAUDE_PROJECT_DIR/hooks/security/pre_bash_write_guard.py\"",
+            "timeout": 30
+          },
+          {
+            "type": "command",
             "if": "Bash(git commit *)",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/hooks/security/pre_commit_guard.py\"",
+            "command": "\"$CLAUDE_PROJECT_DIR/.venv/bin/python\" \"$CLAUDE_PROJECT_DIR/hooks/security/pre_commit_guard.py\"",
             "timeout": 60
           }
         ]
@@ -97,7 +102,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/hooks/formatting/post_edit_quality.py\"",
+            "command": "\"$CLAUDE_PROJECT_DIR/.venv/bin/python\" \"$CLAUDE_PROJECT_DIR/hooks/formatting/post_edit_quality.py\"",
             "timeout": 320
           }
         ]
@@ -108,7 +113,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/hooks/testing/session_summary.py\"",
+            "command": "\"$CLAUDE_PROJECT_DIR/.venv/bin/python\" \"$CLAUDE_PROJECT_DIR/hooks/testing/session_summary.py\"",
             "timeout": 30
           }
         ]
