@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from evaluation import tracking
 from evaluation.experiments.run_classification import run
 from evaluation.tracking import start_run
 
@@ -27,6 +28,19 @@ def test_failed_run_is_not_recorded(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError), start_run("exp", "bad", log_path=log):
         raise RuntimeError("training crashed")
     assert not log.exists()
+
+
+def test_mlflow_failure_keeps_jsonl_and_does_not_raise(tmp_path, monkeypatch, caplog):
+    class BrokenMlflow:
+        def set_experiment(self, name):
+            raise ConnectionError("tracking server unreachable")
+
+    monkeypatch.setattr(tracking, "_mlflow", BrokenMlflow)
+    log = tmp_path / "runs.jsonl"
+    with start_run("exp", "r1", log_path=log) as run_:
+        run_.log_metrics({"f1": 0.9})
+    assert json.loads(log.read_text())["metrics"] == {"f1": 0.9}
+    assert "MLflow logging failed" in caplog.text
 
 
 @pytest.fixture(scope="module")

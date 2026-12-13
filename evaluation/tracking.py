@@ -127,7 +127,11 @@ def start_run(
         fh.write(json.dumps(record) + "\n")
 
     mlflow = _mlflow()
-    if mlflow is not None:
+    if mlflow is None:
+        return
+    # MLflow is an optional mirror: the run is already saved to JSONL, so any MLflow error
+    # (unreachable server, deleted experiment, active run) is logged, never raised.
+    try:
         mlflow.set_experiment(experiment)
         with mlflow.start_run(run_name=run_name, tags=run.tags):
             mlflow.log_params(run.params)
@@ -135,4 +139,9 @@ def start_run(
             for artifact in run.artifacts:
                 if Path(artifact).exists():
                     mlflow.log_artifact(artifact)
-        logger.info("Logged run %s to MLflow experiment '%s'", run_name, experiment)
+    except Exception:
+        logger.warning(
+            "MLflow logging failed for run %s; JSONL record kept", run_name, exc_info=True
+        )
+        return
+    logger.info("Logged run %s to MLflow experiment '%s'", run_name, experiment)
