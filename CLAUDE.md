@@ -26,6 +26,12 @@ Level 2 AI/ML engineering environment. Public and synthetic data only — never 
 ## Agent hierarchy (mandatory for multi-step work)
 principal-ai-architect (plan + file ownership) → specialists (one workstream each, disjoint files, separate worktree when parallel) → independent-code-reviewer → qa-testing-engineer (final validation). security-reviewer for auth, secrets, MCP, external services, deployment.
 
+## Git workflow (every change goes through a PR)
+- Never commit to `main`. Work on a branch named `<type>/<short-topic>` (feat, fix, chore, docs, test, refactor).
+- If an open PR covers the same topic, keep committing to its branch; otherwise create a new branch and PR.
+- `/commit` commits on the topic branch; `/pr` pushes it and opens or updates the PR. No force pushes.
+- The human merges on GitHub after CI is green. `hooks/security/pre_git_guard.py` blocks commits on main, pushes to main and force pushes.
+
 ## Rules
 - Inspect before editing; never edit files owned by another active workstream.
 - Change files only with the Edit/Write tools, never with shell redirection, heredocs, `sed -i` or Python scripts that write files — the edit hooks (guard + ruff + related tests) only see Edit/Write.
