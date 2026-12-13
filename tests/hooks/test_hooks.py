@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -217,6 +218,19 @@ def test_bash_guard_blocks_writes_to_protected_or_outside(repo, command):
     result = run_hook(PRE_BASH, bash_event(command, repo), repo)
     assert result.returncode == 2, command
     assert "Edit/Write" in result.stderr
+
+
+def test_bash_guard_protects_a_project_that_lives_under_tmp():
+    # Regression: /tmp is an allowed scratch area, but a project inside /tmp
+    # (as on Linux CI runners) must still have its .env and .git protected.
+    project = Path(tempfile.mkdtemp(dir="/tmp")).resolve()
+    try:
+        result = run_hook(PRE_BASH, bash_event("echo x > .env", project), project)
+        assert result.returncode == 2
+        result = run_hook(PRE_BASH, bash_event("echo x > notes.txt", project), project)
+        assert result.returncode == 0
+    finally:
+        shutil.rmtree(project)
 
 
 @pytest.mark.parametrize(

@@ -62,11 +62,13 @@ def reason(target: str, root: Path, cwd: Path) -> str | None:
         return None  # unresolvable at hook time
     path = Path(os.path.expanduser(target))
     path = (path if path.is_absolute() else cwd / path).resolve()
-    if str(path).startswith(SAFE_DIRS) or str(path) in {"/dev/null", "/tmp"}:
-        return None
     try:
         rel = path.relative_to(root)
     except ValueError:
+        # Outside the project: only scratch locations are fine. Checked after the
+        # project test so a project that itself lives under /tmp stays protected.
+        if str(path).startswith(SAFE_DIRS) or str(path) in {"/dev/null", "/tmp"}:
+            return None
         return f"{path} is outside the project ({root})"
     if is_protected(rel):
         return f"{rel} is a protected file (secrets/keys/.git)"
