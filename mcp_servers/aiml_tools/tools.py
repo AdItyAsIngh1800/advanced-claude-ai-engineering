@@ -124,32 +124,114 @@ def _collect_metrics(node: Any, prefix: str, out: dict[str, dict[str, float]]) -
             _collect_metrics(item, f"{prefix}[{i}]", out)
 
 
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _fmt_std(std: float | None) -> str:
+    return "n/a" if std is None else f"{std:.4f}"
+
+
+def _collect_cv(node: Any, prefix: str, out: dict[str, tuple[Any, float, float | None]]) -> None:
+    """Find dicts with cv_f1_mean (path -> (node, mean, std or None)), validating the values.
+
+    Candidates must not nest: a candidate containing another one is ambiguous, so it is rejected.
+    """
+    if isinstance(node, dict):
+        if "cv_f1_mean" in node:
+            name = prefix or "root"
+            mean, std = node["cv_f1_mean"], node.get("cv_f1_std")
+            if not _is_number(mean):
+                raise ToolError(f"cv_f1_mean at '{name}' must be a number.")
+            if std is not None and not _is_number(std):
+                raise ToolError(f"cv_f1_std at '{name}' must be a number.")
+            try:
+                mean_ok = math.isfinite(mean) and 0.0 <= mean <= 1.0
+                std_ok = std is None or (math.isfinite(std) and std >= 0.0)
+            except OverflowError as exc:
+                raise ToolError(f"CV value at '{name}' is too large.") from exc
+            if not mean_ok:
+                raise ToolError(f"cv_f1_mean at '{name}' is non-finite or outside [0, 1].")
+            if not std_ok:
+                raise ToolError(f"cv_f1_std at '{name}' must be finite and >= 0.")
+            inner: dict[str, tuple[Any, float, float | None]] = {}
+            for key, value in node.items():
+                if isinstance(value, dict | list):
+                    _collect_cv(value, f"{name}.{key}", inner)
+            if inner:
+                raise ToolError(f"Nested cv_f1_mean found under '{name}': {sorted(inner)}.")
+            out[name] = (node, float(mean), None if std is None else float(std))
+            return
+        for key, value in node.items():
+            if isinstance(value, dict | list):
+                _collect_cv(value, f"{prefix}.{key}" if prefix else key, out)
+    elif isinstance(node, list):
+        for i, item in enumerate(node):
+            _collect_cv(item, f"{prefix}[{i}]", out)
+
+
 def analyse_model_metrics(sandbox: Sandbox, path: str) -> dict[str, Any]:
-    """Extract accuracy/precision/recall/F1/ROC-AUC from a local JSON evaluation report."""
+    """Select the best model by CV F1 and report test metrics for that model only.
+
+    Abstains (selected_model None) when the report has no cv_f1_mean; it never ranks by test F1.
+    """
     file = sandbox.readable_file(path, {".json"})
     try:
         report = json.loads(file.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise ToolError(f"Invalid JSON: {exc.msg} (line {exc.lineno}).") from exc
+    candidates: dict[str, tuple[Any, float, float | None]] = {}
+    _collect_cv(report, "", candidates)
+    selected = None
+    if candidates:
+        # max() keeps the first of equal keys, so ties fall back to report order.
+        selected = max(
+            candidates,
+            # missing std sorts as worst (inf), not as perfect stability
+            key=lambda n: (
+                candidates[n][1],
+                -(math.inf if candidates[n][2] is None else candidates[n][2]),
+            ),
+        )
     metrics: dict[str, dict[str, float]] = {}
-    _collect_metrics(report, "", metrics)
+    if selected is None:
+        _collect_metrics(report, "", metrics)
+    else:
+        _collect_metrics(candidates[selected][0], selected, metrics)
+        if not metrics:
+            raise ToolError(f"Selected model '{selected}' has no test metrics to report.")
     if not metrics:
         raise ToolError("No accuracy/precision/recall/F1/ROC-AUC values found in the report.")
     for name, values in metrics.items():
         for key, value in values.items():
             if not 0.0 <= value <= 1.0:
                 raise ToolError(f"Metric {name}.{key}={value} is outside [0, 1].")
-    ranked = sorted(
-        ((name, vals) for name, vals in metrics.items() if "f1" in vals),
-        key=lambda kv: kv[1]["f1"],
-        reverse=True,
-    )
-    summary = (
-        f"Best by F1: {ranked[0][0]} (F1={ranked[0][1]['f1']:.4f})"
-        if ranked
-        else "No F1 values; compare models on the available metrics."
-    )
-    return {"path": sandbox.relative(file), "metrics": metrics, "summary": summary}
+    if selected is None:
+        return {
+            "path": sandbox.relative(file),
+            "selection_metric": None,
+            "selected_model": None,
+            "cv": {},
+            "metrics": metrics,
+            "summary": (
+                "No cross-validation metrics (cv_f1_mean) found; model selection abstained. "
+                "Test metrics are listed for inspection only and must not be used to choose "
+                "a model."
+            ),
+        }
+    cv = {n: {"cv_f1_mean": mean, "cv_f1_std": std} for n, (_, mean, std) in candidates.items()}
+    return {
+        "path": sandbox.relative(file),
+        "selection_metric": "cv_f1_mean",
+        "selected_model": selected,
+        "cv": cv,
+        "metrics": metrics,
+        "summary": (
+            f"Selected by CV F1: {selected} (CV F1={cv[selected]['cv_f1_mean']:.4f} "
+            f"\u00b1 {_fmt_std(cv[selected]['cv_f1_std'])}); "
+            "test metrics reported for the selected model only."
+        ),
+    }
 
 
 def _load_runs(sandbox: Sandbox, runs_file: str) -> list[dict[str, Any]]:
@@ -241,6 +323,15 @@ def generate_project_report(
             "## Model metrics",
             f"Source: `{m['path']}`",
             "",
+        ]
+        if m["cv"]:
+            sections += ["| Model | CV F1 (mean \u00b1 std) |", "|---|---|"]
+            sections += [
+                f"| {k} | {c['cv_f1_mean']:.4f} \u00b1 {_fmt_std(c['cv_f1_std'])} |"
+                for k, c in m["cv"].items()
+            ]
+            sections += ["", "Test metrics (selected model only):", ""]
+        sections += [
             "| Model | Metrics |",
             "|---|---|",
         ]

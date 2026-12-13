@@ -65,8 +65,9 @@ def inspect_dataset(path: str, max_rows: int = 200_000) -> dict[str, Any]:
 @mcp.tool(annotations=READ_ONLY)
 @client_safe
 def analyse_model_metrics(path: str) -> dict[str, Any]:
-    """Extract accuracy, precision, recall, F1 and ROC-AUC from a local JSON evaluation report
-    and say which model is best by F1."""
+    """Extract accuracy, precision, recall, F1 and ROC-AUC from a local JSON evaluation report,
+    select the best model by cross-validation F1 and report test metrics for that model only;
+    abstains if the report has no CV metrics."""
     return tools.analyse_model_metrics(SANDBOX, path)
 
 
